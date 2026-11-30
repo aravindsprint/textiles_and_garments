@@ -1836,26 +1836,96 @@ def create_jv_for_lup(docname):
     frappe.msgprint("JV Created")
 
 
+# Dyeing cost center is decided by the Work Order's Work-in-Progress Warehouse
+WIP_WAREHOUSE_COST_CENTER_MAP = {
+    "DYE/UNDER DYEING(REVATHI) - PSS": "Pranera Dyeing - Unit 1 - PSS",
+    "DYE/UNDER DYEING (SATHIYA) (WIP) - PSS": "Pranera Dyeing - Unit 2 - PSS",
+}
+
+
+def get_cost_center_wise_amounts(work_order_payment):
+    """Return {cost_center: amount} for the Work Order Payment rows,
+    using each Work Order's WIP warehouse to pick the cost center."""
+    rows = [row for row in work_order_payment.work_order_payment_item if row.work_order]
+    if not rows:
+        frappe.throw("Add at least one Work Order before creating the JV.")
+
+    wip_map = dict(
+        frappe.get_all(
+            "Work Order",
+            filters={"name": ["in", list({row.work_order for row in rows})]},
+            fields=["name", "wip_warehouse"],
+            as_list=True,
+        )
+    )
+
+    amounts, unmapped = {}, []
+    for row in rows:
+        wip_warehouse = wip_map.get(row.work_order)
+        cost_center = WIP_WAREHOUSE_COST_CENTER_MAP.get(wip_warehouse)
+        if not cost_center:
+            unmapped.append(
+                "Row {0}: {1} (WIP Warehouse: {2})".format(
+                    row.idx, frappe.bold(row.work_order), wip_warehouse or "Not Set"
+                )
+            )
+            continue
+        amounts[cost_center] = amounts.get(cost_center, 0) + flt(row.amount)
+
+    if unmapped:
+        frappe.throw(
+            "Cannot find a Cost Center for the WIP Warehouse of these Work Orders:<br>"
+            + "<br>".join(unmapped)
+            + "<br><br>Allowed WIP Warehouses:<br>"
+            + "<br>".join("{0} &rarr; {1}".format(w, c) for w, c in WIP_WAREHOUSE_COST_CENTER_MAP.items()),
+            title="Cost Center Not Found",
+        )
+
+    for cost_center in amounts:
+        if not frappe.db.exists("Cost Center", cost_center):
+            frappe.throw("Cost Center {0} does not exist.".format(frappe.bold(cost_center)))
+
+    return amounts
+
+
+def split_by_cost_center(total, cost_center_amounts):
+    """Split total across cost centers in proportion to their row amounts.
+    The last cost center takes the rounding remainder so the split sums to total."""
+    total = flt(total, 2)
+    cost_centers = list(cost_center_amounts)
+    base = sum(cost_center_amounts.values())
+    split, allocated = {}, 0
+    for i, cost_center in enumerate(cost_centers):
+        if i == len(cost_centers) - 1:
+            split[cost_center] = flt(total - allocated, 2)
+        else:
+            share = cost_center_amounts[cost_center] / base if base else 1.0 / len(cost_centers)
+            split[cost_center] = flt(total * share, 2)
+            allocated += split[cost_center]
+    return split
+
+
 @frappe.whitelist()
 def create_jv_for_wo(docname):
-    print("\n\ncreate_jv_for_wo\n\n")
     work_order_payment = frappe.get_doc("Work Order Payments", docname)
-    print("\n\nwork_order_payment\n\n",work_order_payment.net_total)
-    print("\n\nwork_order_payment\n\n",work_order_payment.grand_total)
-    work_order_payment_bonus = work_order_payment.grand_total - work_order_payment.net_total
-    print("\n\nwork_order_payment_bonus\n\n",work_order_payment_bonus)
+    work_order_payment_bonus = flt(work_order_payment.grand_total) - flt(work_order_payment.net_total)
+
+    contractor = contractors = None
     if work_order_payment.contractor:
         contractor = work_order_payment.contractor
-        contractors = work_order_payment.contractor + ','+ work_order_payment.contractor + ' (Reserved)'
     if work_order_payment.stitching_contractor:
         contractor = work_order_payment.stitching_contractor
-        contractors = work_order_payment.stitching_contractor + ','+ work_order_payment.stitching_contractor + ' (Reserved)'
     if work_order_payment.padding_contractor:
         contractor = work_order_payment.padding_contractor
-        contractors = work_order_payment.padding_contractor + ','+ work_order_payment.padding_contractor + ' (Reserved)'
-        
-    # contractors = work_order_payment.contractor + ','+ work_order_payment.contractor + ' (Reserved)'
-    # print("\n\n\ncontractors\n\n\n",contractors)
+    if not contractor:
+        frappe.throw("Please set the Contractor before creating the JV.")
+    contractors = contractor + ',' + contractor + ' (Reserved)'
+
+    cost_center_amounts = get_cost_center_wise_amounts(work_order_payment)
+    grand_total_split = split_by_cost_center(work_order_payment.grand_total, cost_center_amounts)
+    bonus_split = split_by_cost_center(work_order_payment_bonus, cost_center_amounts)
+    net_total_split = split_by_cost_center(work_order_payment.net_total, cost_center_amounts)
+
     doc=frappe.new_doc("Journal Entry")
     doc.workflow_state="Draft"
     doc.docstatus=0
@@ -1871,68 +1941,54 @@ def create_jv_for_wo(docname):
     doc.is_opening="No"
     doc.doctype="Journal Entry"
     doc.custom_work_order_payments = docname
-    doc.append("accounts", {
-        "docstatus": 0,
-        "idx": 1,
-        "account": "Loading Unloading Charges - PSS",
-        "account_type": "",
-        "party_type": "",
-        "party": "",
-        "cost_center": "Pranera Dyeing - PSS",
-        "account_currency": "INR",
-        "exchange_rate": 1.0,
-        "debit_in_account_currency": work_order_payment.grand_total,
-        "credit": 0.0,
-        "credit_in_account_currency": 0.0,
-        "debit": work_order_payment.grand_total,
-        "is_advance": "No",
-        "against_account": contractors,
-        "parentfield": "accounts",
-        "parenttype": "Journal Entry",
-        "doctype": "Journal Entry Account"
-    })
 
-    doc.append("accounts", {
-        "docstatus": 0,
-        "idx": 2,
-        "account": "Creditors - PSS",
-        "account_type": "Payable",
-        "party_type": "Supplier",
-        "party": contractor + ' (Reserved)',
-        "cost_center": "Pranera Dyeing - PSS",
-        "account_currency": "INR",
-        "exchange_rate": 1.0,
-        "debit_in_account_currency": 0.0,
-        "credit": work_order_payment_bonus,
-        "credit_in_account_currency": work_order_payment_bonus,
-        "debit": 0.0,
-        "is_advance": "No",
-        "against_account": "Loading Unloading Charges - PSS",
-        "parentfield": "accounts",
-        "parenttype": "Journal Entry",
-        "doctype": "Journal Entry Account"
-    })
+    for cost_center in cost_center_amounts:
+        doc.append("accounts", {
+            "account": "Loading Unloading Charges - PSS",
+            "cost_center": cost_center,
+            "account_currency": "INR",
+            "exchange_rate": 1.0,
+            "debit_in_account_currency": grand_total_split[cost_center],
+            "debit": grand_total_split[cost_center],
+            "credit_in_account_currency": 0.0,
+            "credit": 0.0,
+            "is_advance": "No",
+            "against_account": contractors,
+        })
 
-    doc.append("accounts", {
-        "docstatus": 0,
-        "idx": 3,
-        "account": "Creditors - PSS",
-        "account_type": "Payable",
-        "party_type": "Supplier",
-        "party": contractor,
-        "cost_center": "Pranera Dyeing - PSS",
-        "account_currency": "INR",
-        "exchange_rate": 1.0,
-        "debit_in_account_currency": 0.0,
-        "credit": work_order_payment.net_total,
-        "credit_in_account_currency": work_order_payment.net_total,
-        "debit": 0.0,
-        "is_advance": "No",
-        "against_account": "Loading Unloading Charges - PSS",
-        "parentfield": "accounts",
-        "parenttype": "Journal Entry",
-        "doctype": "Journal Entry Account"
-    })
+        if bonus_split[cost_center]:
+            doc.append("accounts", {
+                "account": "Creditors - PSS",
+                "account_type": "Payable",
+                "party_type": "Supplier",
+                "party": contractor + ' (Reserved)',
+                "cost_center": cost_center,
+                "account_currency": "INR",
+                "exchange_rate": 1.0,
+                "debit_in_account_currency": 0.0,
+                "debit": 0.0,
+                "credit_in_account_currency": bonus_split[cost_center],
+                "credit": bonus_split[cost_center],
+                "is_advance": "No",
+                "against_account": "Loading Unloading Charges - PSS",
+            })
+
+        doc.append("accounts", {
+            "account": "Creditors - PSS",
+            "account_type": "Payable",
+            "party_type": "Supplier",
+            "party": contractor,
+            "cost_center": cost_center,
+            "account_currency": "INR",
+            "exchange_rate": 1.0,
+            "debit_in_account_currency": 0.0,
+            "debit": 0.0,
+            "credit_in_account_currency": net_total_split[cost_center],
+            "credit": net_total_split[cost_center],
+            "is_advance": "No",
+            "against_account": "Loading Unloading Charges - PSS",
+        })
+
     doc.save(ignore_permissions=True)
     frappe.msgprint("JV Created")
 
