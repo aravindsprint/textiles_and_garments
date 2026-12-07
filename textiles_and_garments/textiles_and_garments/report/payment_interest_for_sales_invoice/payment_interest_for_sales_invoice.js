@@ -86,6 +86,14 @@ frappe.query_reports["Payment Interest For Sales Invoice"] = {
             "description": __("Enter annual interest rate (0-100%)")
         },
         {
+            "fieldname": "credit_days",
+            "label": __("Credit Days"),
+            "fieldtype": "Int",
+            "width": "80",
+            "default": 30,
+            "description": __("Interest starts this many days after the invoice posting date")
+        },
+        {
             "fieldname": "from_date",
             "label": __("From Date"),
             "fieldtype": "Date",
