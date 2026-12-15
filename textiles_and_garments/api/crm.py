@@ -1,4 +1,5 @@
 import frappe
+from frappe.utils import flt
 
 
 @frappe.whitelist()
@@ -111,7 +112,7 @@ def create_quotation_from_deal(crm_deal: str, organization: str | None = None):
             "item_name": product.product_name or product.custom_item_code,
             "qty":       product.qty or 1,
             "rate":      product.rate or 0,
-            "uom":       "Nos",
+            "uom":       frappe.get_cached_value("Item", product.custom_item_code, "stock_uom"),
         })
 
     # ERPNext requires at least one item row
@@ -293,13 +294,15 @@ def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None
         quotation = frappe.get_doc("Quotation", quotation_name)
         so.selling_price_list = quotation.selling_price_list
         for item in quotation.items:
+            # Order in the stock UOM: older deal quotations carry "Nos", which the item cannot convert.
+            factor = flt(item.conversion_factor) or 1
             so.append("items", {
                 "item_code": item.item_code,
                 "item_name": item.item_name,
                 "description": item.description,
-                "qty": item.qty,
-                "rate": item.rate,
-                "uom": item.uom,
+                "qty": flt(item.qty) * factor,
+                "rate": flt(item.rate) / factor,
+                "uom": item.stock_uom,
                 "delivery_date": so.delivery_date,
             })
     else:
