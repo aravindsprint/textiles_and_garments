@@ -230,7 +230,12 @@ frappe.query_reports["Employee Checkins"] = {
 		report.page.add_inner_button(__("Staff Attendance Summary"), function() {
 			generate_attendance_summary("Staff", "Staff");
 		});
-		
+
+		// Add Substaff Attendance Summary button
+		report.page.add_inner_button(__("Substaff Attendance Summary"), function() {
+			generate_attendance_summary("SubStaff", "Substaff");
+		});
+
 		// Add Overall Summary button
 		report.page.add_inner_button(__("Summary"), function() {
 			let data = report.data;
