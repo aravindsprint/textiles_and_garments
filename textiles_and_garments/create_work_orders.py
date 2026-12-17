@@ -56,30 +56,44 @@ def on_submit(doc, method=None):
                 workstation_type = workstation_doc.get("workstation_type") or ""
                 hour_rate = workstation_doc.get("hour_rate") or 0
 
-                # Operation name from the linked BOM (first operation by idx)
-                operation = frappe.db.get_value(
+                # Every operation of the linked BOM, in BOM order, so that one
+                # Job Card is created per operation. The first operation runs on
+                # the Material Request's workstation; later ones use the
+                # workstation set on the BOM.
+                bom_ops = frappe.get_all(
                     "BOM Operation",
-                    {"parent": item.bom_no, "parenttype": "BOM"},
-                    "operation",
+                    filters={"parent": item.bom_no, "parenttype": "BOM"},
+                    fields=["operation", "workstation", "workstation_type", "hour_rate"],
                     order_by="idx asc",
-                ) or "Knitting"
+                )
+                if not bom_ops:
+                    bom_ops = [frappe._dict(operation="Knitting")]
 
-                # Add operation to Work Order
-                wo.append("operations", {
-                    "operation": operation,
-                    "workstation_type": workstation_type,
-                    "workstation": workstation,
-                    "status": "Pending",
-                    "time_in_mins": 0.01,
-                    "planned_operating_cost": 0,
-                    "sequence_id": 1,
-                    "hour_rate": hour_rate,
-                    "batch_size": 0,
-                    "completed_qty": 0,
-                    "process_loss_qty": 0,
-                    "actual_operation_time": 0,
-                    "actual_operating_cost": 0
-                })
+                for seq, bom_op in enumerate(bom_ops, start=1):
+                    if seq == 1:
+                        op_ws, op_ws_type, op_rate = workstation, workstation_type, hour_rate
+                    else:
+                        op_ws = bom_op.workstation or workstation
+                        op_ws_type = bom_op.workstation_type or ""
+                        op_rate = bom_op.hour_rate or 0
+                        if bom_op.workstation and not op_rate:
+                            op_rate = frappe.db.get_value("Workstation", bom_op.workstation, "hour_rate") or 0
+
+                    wo.append("operations", {
+                        "operation": bom_op.operation,
+                        "workstation_type": op_ws_type,
+                        "workstation": op_ws,
+                        "status": "Pending",
+                        "time_in_mins": 0.01,
+                        "planned_operating_cost": 0,
+                        "sequence_id": seq,
+                        "hour_rate": op_rate,
+                        "batch_size": 0,
+                        "completed_qty": 0,
+                        "process_loss_qty": 0,
+                        "actual_operation_time": 0,
+                        "actual_operating_cost": 0
+                    })
             
             # Insert Work Order
             wo.insert()
