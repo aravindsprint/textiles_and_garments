@@ -94,7 +94,9 @@ class RollPickAssignment(Document):
 				)
 			this_qty[row.item] = this_qty.get(row.item, 0) + flt(row.qty)
 
-		other_qty = get_work_order_assigned_qty(self.work_order, exclude=self.name)
+		other_qty = get_work_order_assigned_qty(
+			self.work_order, exclude=self.name, production=bool(self.get("custom_job_card"))
+		)
 
 		errors = []
 		for item, qty in this_qty.items():
@@ -513,12 +515,27 @@ def get_work_order_required_qty(work_order):
 	return required, uoms, order
 
 
-def get_work_order_assigned_qty(work_order, exclude=None):
+def get_work_order_assigned_qty(work_order, exclude=None, production=False):
 	"""Batch Items qty per item already held by non-cancelled (draft or
 	submitted) 'To Work Order' assignments for this Work Order, excluding
-	`exclude`. Drafts count too, so two drafts can't both claim the full qty."""
+	`exclude`. Drafts count too, so two drafts can't both claim the full qty.
+
+	The same fabric is picked for a Work Order in two legs: first to the
+	dye house / lot section (a knitting-side assignment), then from the lot
+	section into the workstation by the Pranera Process app (a production
+	assignment, custom_job_card set). Those legs move the SAME material, so
+	adding them together would count the Work Order's qty twice. Only
+	assignments of the same leg are summed: production=True counts production
+	assignments, production=False the rest."""
+	leg = ""
+	if frappe.db.has_column("Roll Pick Assignment", "custom_job_card"):
+		leg = (
+			"and ifnull(rpa.custom_job_card, '') != ''"
+			if production
+			else "and ifnull(rpa.custom_job_card, '') = ''"
+		)
 	rows = frappe.db.sql(
-		"""
+		f"""
 		select bi.item as item, sum(bi.qty) as qty
 		from `tabRoll Pick Batch Item` bi
 		inner join `tabRoll Pick Assignment` rpa on rpa.name = bi.parent
@@ -527,6 +544,7 @@ def get_work_order_assigned_qty(work_order, exclude=None):
 			and rpa.pick_type = 'To Work Order'
 			and rpa.docstatus < 2
 			and rpa.name != %(exclude)s
+			{leg}
 		group by bi.item
 		""",
 		{"work_order": work_order, "exclude": exclude or ""},
@@ -536,7 +554,7 @@ def get_work_order_assigned_qty(work_order, exclude=None):
 
 
 @frappe.whitelist()
-def get_work_order_items(work_order, current=None):
+def get_work_order_items(work_order, current=None, job_card=None):
 	"""Work Order Required Items with the qty still left to assign (required
 	minus what other 'To Work Order' assignments already hold), in WO row
 	order. Fully assigned items are skipped. Used by the form to pre-fill
@@ -546,7 +564,7 @@ def get_work_order_items(work_order, current=None):
 	frappe.has_permission("Work Order", "read", doc=work_order, throw=True)
 
 	required, uoms, order = get_work_order_required_qty(work_order)
-	assigned = get_work_order_assigned_qty(work_order, exclude=current)
+	assigned = get_work_order_assigned_qty(work_order, exclude=current, production=bool(job_card))
 
 	out = []
 	for item_code in order:
