@@ -167,7 +167,11 @@ function populate_batch_items_from_work_order(frm, opts = {}) {
 	frappe.call({
 		method:
 			"textiles_and_garments.textiles_and_garments.doctype.roll_pick_assignment.roll_pick_assignment.get_work_order_items",
-		args: { work_order, current: frm.is_new() ? null : frm.doc.name },
+		args: {
+			work_order,
+			current: frm.is_new() ? null : frm.doc.name,
+			job_card: frm.doc.custom_job_card || null,
+		},
 		freeze: true,
 		freeze_message: __("Fetching Work Order items..."),
 		callback(r) {
