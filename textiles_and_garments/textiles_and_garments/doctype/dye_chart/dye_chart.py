@@ -1838,8 +1838,13 @@ def create_jv_for_lup(docname):
 
 # Dyeing cost center is decided by the Work Order's Work-in-Progress Warehouse
 WIP_WAREHOUSE_COST_CENTER_MAP = {
+    # Revathi -> Unit 1
     "DYE/UNDER DYEING(REVATHI) - PSS": "Pranera Dyeing - Unit 1 - PSS",
+    "DYE/UNDER DYEING (REVATHI) (WIP) - PSS": "Pranera Dyeing - Unit 1 - PSS",
+    "DYE/UNDER DYEING (WIP) - PSS": "Pranera Dyeing - Unit 1 - PSS",
+    # Sathiya -> Unit 2
     "DYE/UNDER DYEING (SATHIYA) (WIP) - PSS": "Pranera Dyeing - Unit 2 - PSS",
+    "WIP - WASM/LK-SXD-2600/001 - PSS": "Pranera Dyeing - Unit 2 - PSS",
 }
 
 
