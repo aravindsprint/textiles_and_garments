@@ -55,6 +55,9 @@ doctype_js = {
     "Serial and Batch Bundle": "public/js/serial_and_batch_bundle.js"
 }
 
+# FLEXTRA annual certificate: live public page at /c/<token>
+page_renderer = ["textiles_and_garments.flextra.page.CertificatePage"]
+
 
 # doctype_js = {"doctype" : "public/js/doctype.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
@@ -185,6 +188,9 @@ _STOCK_ON_SUBMIT = [_STOCK_VALUATION_GUARD, _STOCK_INTEGRITY]
 _PROTECTED_CANCEL = "textiles_and_garments.stock_integrity.protect.guard_cancel"
 
 doc_events = {
+    "FLEXTRA Customer Certificate": {
+        "validate": "textiles_and_garments.flextra.certificate.validate",
+    },
     "Property Setter": {
         "on_update": "textiles_and_garments.api.crm.sync_so_series_to_deal"
     },
