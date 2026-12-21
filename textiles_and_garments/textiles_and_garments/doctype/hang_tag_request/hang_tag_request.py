@@ -10,7 +10,46 @@ import os
 
 
 class HangTagRequest(Document):
+    # ── FLEXTRA annual certificate switch (FLEXTRA Settings) ──
+    # The "FLEXTRA Annual Certificate - Request Link" Server Script (Before
+    # Validate) links the request to its customer-year certificate and copies
+    # the annual QR/URL when that certificate is active. Here we only decide
+    # which mechanism this request uses.
+    def validate(self):
+        # Decide on every save up to and including submit; never change it afterwards.
+        already_submitted = not self.is_new() and frappe.db.get_value("Hang Tag Request", self.name, "docstatus") == 1
+        if self.docstatus in (0, 1) and not already_submitted:
+            from textiles_and_garments.textiles_and_garments.doctype.flextra_settings.flextra_settings import (
+                uses_annual_certificate,
+            )
+
+            customer = self.customer
+            if self.sales_invoice:
+                customer = frappe.db.get_value("Sales Invoice", self.sales_invoice, "customer") or customer
+            self.custom_flextra_uses_annual_certificate = 1 if uses_annual_certificate(customer) else 0
+
+        if self.get("custom_flextra_uses_annual_certificate") and self.get("custom_flextra_certificate_year"):
+            from textiles_and_garments.flextra.status import year_end
+
+            self.validity_of_the_year = year_end(self.custom_flextra_certificate_year)
+
+    def before_submit(self):
+        if not self.get("custom_flextra_uses_annual_certificate"):
+            return
+        if not self.get("custom_flextra_certificate_year"):
+            frappe.throw("Enter the Certificate Year for this Hang Tag Request.")
+        if not (self.get("custom_flextra_annual_qr_code") and self.get("custom_flextra_annual_certificate_url")):
+            frappe.throw(
+                "The {0} annual FLEXTRA certificate for {1} is not generated and active yet. "
+                "Ask a FLEXTRA Manager to generate and activate it, then submit again.".format(
+                    self.custom_flextra_certificate_year, self.customer
+                )
+            )
+
     def on_submit(self):
+        # Annual-certificate requests share the customer's annual QR; nothing to generate.
+        if self.get("custom_flextra_uses_annual_certificate"):
+            return
         self.upload_certificate_to_r2()
 
     def get_image_as_base64(self, src, flatten_bg=None):
@@ -335,13 +374,20 @@ class HangTagRequest(Document):
             }
             pdf_content = get_pdf(html, options=pdf_options)
 
-            # ── 2. R2 Credentials ─────────────────────────────
-            R2_ACCOUNT_ID  = "80f14c0d1e3dfd1585dc66327614f067"
-            R2_ACCESS_KEY  = "bca0d1c95fe99c19d446e04ffc2d5123"
-            R2_SECRET_KEY  = "abb563fc99b50e7a1986099590f96cc3f30727134cbc071eb5761c8bb83b2b5e"
-            R2_BUCKET_NAME = "certificates"
+            # ── 2. R2 Credentials (site config, never in code) ─
+            # bench --site <site> set-config flextra_r2_account_id <id>  (or Frappe Cloud → Site Config)
+            conf = frappe.conf
+            R2_ACCOUNT_ID  = conf.get("flextra_r2_account_id")
+            R2_ACCESS_KEY  = conf.get("flextra_r2_access_key")
+            R2_SECRET_KEY  = conf.get("flextra_r2_secret_key")
+            R2_BUCKET_NAME = conf.get("flextra_r2_bucket") or "certificates"
+            R2_PUBLIC_URL  = (conf.get("flextra_r2_public_url") or "https://certificates.goflextra.com").rstrip("/")
+            if not (R2_ACCOUNT_ID and R2_ACCESS_KEY and R2_SECRET_KEY):
+                frappe.throw(
+                    "R2 credentials are not configured. Set flextra_r2_account_id, "
+                    "flextra_r2_access_key and flextra_r2_secret_key in the site config."
+                )
             R2_ENDPOINT    = f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
-            R2_PUBLIC_URL  = "https://certificates.goflextra.com"
 
             # ── 3. Upload PDF to R2 ───────────────────────────
             s3 = boto3.client(

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>FLEXTRA Certificate{% if certificate_number %} {{ certificate_number|e }}{% endif %} – {{ status_label|e }}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    background: #eef3f2; color: #1f2d2b;
+    min-height: 100vh; padding: 16px;
+    display: flex; justify-content: center; align-items: flex-start;
+  }
+  .wrap { width: 100%; max-width: 560px; }
+  .status {
+    border-radius: 10px; padding: 14px 18px; margin-bottom: 14px;
+    display: flex; gap: 12px; align-items: center; color: #fff;
+  }
+  .status .icon {
+    flex: none; width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255,255,255,0.25); display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 800;
+  }
+  .status .label { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
+  .status .msg { font-size: 13px; opacity: 0.95; margin-top: 2px; }
+  .status-valid { background: #1e8e3e; }
+  .status-expired { background: #8a6d00; }
+  .status-not_yet_valid { background: #2c6fbb; }
+  .status-revoked, .status-not_found { background: #c5221f; }
+
+  .certificate {
+    background: #00A98F; border-radius: 10px; color: #fff; text-align: center;
+    padding: 28px 22px 24px; position: relative; overflow: hidden;
+  }
+  .certificate.inactive { filter: grayscale(0.85); opacity: 0.8; }
+  .corner { position: absolute; width: 28px; height: 28px; border: 3px solid rgba(255,255,255,0.5); }
+  .tl { top: 10px; left: 10px; border-right: none; border-bottom: none; }
+  .tr { top: 10px; right: 10px; border-left: none; border-bottom: none; }
+  .bl { bottom: 10px; left: 10px; border-right: none; border-top: none; }
+  .br { bottom: 10px; right: 10px; border-left: none; border-top: none; }
+  .seal { display: block; width: 150px; max-width: 50%; margin: 0 auto 14px; }
+  .tagline {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    border-top: 1px solid rgba(255,255,255,0.4); border-bottom: 1px solid rgba(255,255,255,0.4);
+    padding: 8px 0; margin: 0 auto 18px; width: 90%;
+  }
+  .body-text { font-size: 15px; line-height: 1.7; margin-bottom: 18px; }
+  .brand-name { font-weight: 700; text-transform: uppercase; border-bottom: 2px solid #fff; }
+  .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
+  .validity-year { font-size: 52px; font-weight: 800; line-height: 1; margin: 4px 0 10px; }
+  .cert-number { font-size: 13px; font-style: italic; opacity: 0.9; }
+
+  .details {
+    background: #fff; border-radius: 10px; margin-top: 14px; padding: 6px 18px;
+    font-size: 14px;
+  }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e7eceb; }
+  .row:last-child { border-bottom: none; }
+  .row span:first-child { color: #5f6f6c; }
+  .row span:last-child { font-weight: 600; text-align: right; }
+  .foot { text-align: center; font-size: 12px; color: #5f6f6c; margin: 14px 0 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  {% set icons = {"valid": "&#10003;", "expired": "!", "not_yet_valid": "&#8987;", "revoked": "&#10005;", "not_found": "?"} %}
+  <div class="status status-{{ state }}">
+    <div class="icon">{{ icons[state] }}</div>
+    <div>
+      <div class="label">{{ status_label|e }}</div>
+      <div class="msg">{{ status_message|e }}</div>
+    </div>
+  </div>
+
+  {% if state != "not_found" %}
+  <div class="certificate{% if state != 'valid' %} inactive{% endif %}">
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+
+    <img class="seal" src="{{ seal_url|e }}" alt="FLEXTRA Certificate of Authenticity">
+    <div class="tagline">Trusted Fabrics for Institutional Excellence</div>
+
+    <div class="body-text">
+      This is to certify that garments manufactured under the
+      brand <span class="brand-name">{{ brand_name|e }}</span> use authentic FLEXTRA fabric.
+      The fabric is produced, tested and supplied by FLEXTRA and
+      meets our established quality standards.
+    </div>
+
+    <div class="section-title">Authenticity &amp; Traceability</div>
+    <div class="body-text">
+      All FLEXTRA fabrics supplied to <strong>{{ brand_name|e }}</strong>
+      are genuine and fully traceable.
+    </div>
+
+    <div class="section-title">This Certificate is Valid for the Year</div>
+    <div class="validity-year">{{ year|e }}</div>
+    <div class="cert-number">Certificate No. {{ certificate_number|e }}</div>
+  </div>
+
+  <div class="details">
+    <div class="row"><span>Certificate No.</span><span>{{ certificate_number|e }}</span></div>
+    <div class="row"><span>Brand</span><span>{{ brand_name|e }}</span></div>
+    <div class="row"><span>Valid from</span><span>{{ valid_from_display|e }}</span></div>
+    <div class="row"><span>Valid until</span><span>{{ valid_until_display|e }}</span></div>
+    <div class="row"><span>Issued on</span><span>{{ issued_on_display|e }}</span></div>
+  </div>
+  {% endif %}
+
+  <div class="foot">
+    Status checked live on {{ checked_on_display|e }}.<br>
+    Scan the QR code on a FLEXTRA hang tag to see its current certificate.
+  </div>
+</div>
+</body>
+</html>
