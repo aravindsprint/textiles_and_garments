@@ -40,5 +40,15 @@ class TestCorrectedConsumption(unittest.TestCase):
 		self.assertEqual(corrected(105, 105, 2, 100), 105)
 
 
+class TestMentionsWorkOrder(unittest.TestCase):
+	def test_exact_work_order_only(self):
+		remark = "Consume remaining WIP yarn for WO/26/13090 (corrected 24 Nov)."
+		self.assertTrue(consumption.mentions_work_order(remark, "WO/26/13090"))
+		self.assertFalse(consumption.mentions_work_order(remark, "WO/26/1309"))
+		self.assertFalse(consumption.mentions_work_order("For WO/26/8749-1.", "WO/26/8749"))
+		self.assertTrue(consumption.mentions_work_order("For WO/26/8749-1.", "WO/26/8749-1"))
+		self.assertFalse(consumption.mentions_work_order(None, "WO/26/13090"))
+
+
 if __name__ == "__main__":
 	unittest.main()
