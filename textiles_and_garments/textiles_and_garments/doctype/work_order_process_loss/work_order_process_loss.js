@@ -70,6 +70,17 @@ frappe.ui.form.on('Work Order Process Loss', {
                         console.log('Received Details:', r.message.work_order_received_details.length, 'items');
                     }
                     
+                    // Add corrections found by the server, keeping rows already entered
+                    let listed = (frm.doc.consumption_corrections || []).map(row => row.stock_entry);
+                    let corrections = (r.message.consumption_corrections || [])
+                        .filter(row => !listed.includes(row.stock_entry));
+                    corrections.forEach(function(row) {
+                        frm.add_child('consumption_corrections', {
+                            work_order: row.work_order,
+                            stock_entry: row.stock_entry
+                        });
+                    });
+                    
                     // Refresh all fields
                     frm.refresh_fields();
                     
@@ -83,6 +94,9 @@ frappe.ui.form.on('Work Order Process Loss', {
                     }
                     if (r.message.work_order_received_details) {
                         message += '<br>' + __('Received Items: {0}', [r.message.work_order_received_details.length]);
+                    }
+                    if (corrections.length > 0) {
+                        message += '<br>' + __('Consumption Corrections added: {0}', [corrections.map(row => row.stock_entry).join(', ')]);
                     }
                     
                     frappe.msgprint({

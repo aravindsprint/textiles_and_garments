@@ -9,6 +9,7 @@ import json
 
 from textiles_and_garments.textiles_and_garments.doctype.work_order_process_loss.consumption import (
     corrected_consumption,
+    mentions_work_order,
 )
 
 
@@ -43,6 +44,9 @@ def calculate_process_loss(doc):
     
     # Fetch Received Details (Manufacture - Finished Goods)
     fetch_received_details(doc, work_orders)
+    
+    # List Material Issues that corrected under-consumed yarn (GKF work orders in Pcs)
+    fetch_consumption_corrections(doc, work_orders)
     
     return doc
 
@@ -269,6 +273,60 @@ def get_finished_to_raw_mapping(work_order_list):
     
     print(f"\nFinished to Raw Mapping: {finished_to_raw}")
     return finished_to_raw
+
+
+def fetch_consumption_corrections(doc, work_orders):
+    """
+    Add the Material Issues that corrected these work orders to Consumption Corrections
+
+    A correction is an issue from the work order's WIP warehouse whose remarks name the
+    work order, and which is not linked to one. Issues linked through the Work Order field
+    are left out: on older orders their qty is not part of the order's consumption.
+    Rows already in the table are kept.
+    """
+    details = {
+        wo.name: wo
+        for wo in frappe.get_all(
+            "Work Order",
+            filters={"name": ["in", work_orders]},
+            fields=["name", "production_item", "stock_uom", "wip_warehouse"],
+        )
+    }
+    # calculate_summary uses the first work order to decide how received qty is worked out
+    first = details.get(work_orders[0])
+    if not first or not is_gkf_in_pcs(first):
+        return
+
+    listed = {row.stock_entry for row in doc.get("consumption_corrections") or []}
+
+    for work_order in dict.fromkeys(work_orders):
+        wo = details.get(work_order)
+        if not wo or not wo.wip_warehouse or not is_gkf_in_pcs(wo):
+            continue
+
+        entries = frappe.db.sql("""
+            SELECT DISTINCT se.name, se.remarks, se.creation
+            FROM `tabStock Entry` se
+            INNER JOIN `tabStock Entry Detail` sed ON se.name = sed.parent
+            WHERE se.docstatus = 1
+                AND se.purpose = 'Material Issue'
+                AND IFNULL(se.work_order, '') = ''
+                AND se.remarks LIKE %(mention)s
+                AND sed.s_warehouse = %(wip_warehouse)s
+            ORDER BY se.creation
+        """, {"mention": f"%{work_order}%", "wip_warehouse": wo.wip_warehouse}, as_dict=1)
+
+        for entry in entries:
+            if entry.name not in listed and mentions_work_order(entry.remarks, work_order):
+                doc.append("consumption_corrections", {
+                    "work_order": work_order,
+                    "stock_entry": entry.name
+                })
+                listed.add(entry.name)
+
+
+def is_gkf_in_pcs(work_order):
+    return (work_order.production_item or "").startswith("GKF") and work_order.stock_uom == "Pcs"
 
 
 def get_correction_qty(doc, work_order_list):

@@ -3,6 +3,8 @@
 
 """Yarn consumption including correcting Material Issues. Pure logic, no frappe import."""
 
+import re
+
 
 def corrected_consumption(consumed_qty, manufactured_qty, correction_qty, net_sent_qty):
 	"""Return the yarn consumed by a work order for one raw item.
@@ -23,3 +25,8 @@ def corrected_consumption(consumed_qty, manufactured_qty, correction_qty, net_se
 
 	topped_up = min(manufactured_qty + correction_qty, max(net_sent_qty, manufactured_qty))
 	return round(max(consumed_qty, topped_up), 6)
+
+
+def mentions_work_order(text, work_order):
+	"""True if text names exactly this work order, not a longer one (WO/26/1309 vs WO/26/13090)."""
+	return bool(re.search(rf"(?<![\w/-]){re.escape(work_order)}(?![\w/-])", text or ""))

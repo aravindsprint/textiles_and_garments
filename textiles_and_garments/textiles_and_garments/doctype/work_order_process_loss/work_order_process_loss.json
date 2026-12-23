@@ -154,7 +154,7 @@
    "label": "Consumption Corrections"
   },
   {
-   "description": "Only for GKF work orders in Pcs. List the Material Issue that booked yarn the Manufacture entry missed, so it is counted as consumed and not as process loss.",
+   "description": "Only for GKF work orders in Pcs. Filled by Calculate Process Loss when a Material Issue names the work order in its remarks. Lists the Material Issue that booked yarn the Manufacture entry missed, so it is counted as consumed and not as process loss.",
    "fieldname": "consumption_corrections",
    "fieldtype": "Table",
    "label": "Consumption Corrections",
@@ -165,7 +165,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-23 12:35:00.000000",
+ "modified": "2026-12-23 22:05:00.000000",
  "modified_by": "Administrator",
  "module": "Textiles And Garments",
  "name": "Work Order Process Loss",
