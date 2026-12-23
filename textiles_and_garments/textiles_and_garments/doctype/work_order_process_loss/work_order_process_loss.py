@@ -7,6 +7,11 @@ from frappe import _
 from frappe.utils import flt
 import json
 
+from textiles_and_garments.textiles_and_garments.doctype.work_order_process_loss.consumption import (
+    corrected_consumption,
+)
+
+
 class WorkOrderProcessLoss(Document):
     pass
 
@@ -266,6 +271,65 @@ def get_finished_to_raw_mapping(work_order_list):
     return finished_to_raw
 
 
+def get_correction_qty(doc, work_order_list):
+    """
+    Yarn issued by the Material Issues listed in Consumption Corrections
+    Returns: dict with structure {(work_order, item_code): qty}
+    """
+    correction_qty = {}
+    seen = set()
+
+    for row in doc.get("consumption_corrections") or []:
+        if not (row.work_order and row.stock_entry):
+            frappe.throw(_("Consumption Corrections row {0}: set both Work Order and Material Issue").format(row.idx))
+
+        if row.work_order not in work_order_list:
+            frappe.throw(_("Consumption Corrections row {0}: {1} is not in the Work Orders table").format(row.idx, row.work_order))
+
+        if row.stock_entry in seen:
+            frappe.throw(_("Consumption Corrections row {0}: {1} is listed twice").format(row.idx, row.stock_entry))
+        seen.add(row.stock_entry)
+
+        entry = frappe.db.get_value(
+            "Stock Entry", row.stock_entry, ["docstatus", "purpose", "work_order"], as_dict=True
+        )
+        if not entry or entry.docstatus != 1 or entry.purpose != "Material Issue":
+            frappe.throw(_("Consumption Corrections row {0}: {1} is not a submitted Material Issue").format(row.idx, row.stock_entry))
+        if entry.work_order and entry.work_order != row.work_order:
+            frappe.throw(_("Consumption Corrections row {0}: {1} belongs to {2}").format(row.idx, row.stock_entry, entry.work_order))
+
+        items = frappe.db.sql("""
+            SELECT item_code, SUM(transfer_qty) AS qty
+            FROM `tabStock Entry Detail`
+            WHERE parent = %s
+            GROUP BY item_code
+        """, (row.stock_entry,), as_dict=1)
+        for item in items:
+            key = (row.work_order, item.item_code)
+            correction_qty[key] = correction_qty.get(key, 0) + flt(item.qty)
+
+    return correction_qty
+
+
+def get_manufactured_qty(work_order_list):
+    """
+    Raw material consumed by submitted Manufacture entries
+    Returns: dict with structure {(work_order, item_code): qty}
+    """
+    rows = frappe.db.sql("""
+        SELECT se.work_order, sed.item_code, SUM(sed.transfer_qty) AS qty
+        FROM `tabStock Entry` se
+        INNER JOIN `tabStock Entry Detail` sed ON se.name = sed.parent
+        WHERE se.docstatus = 1
+            AND se.work_order IN %(work_orders)s
+            AND se.purpose IN ('Manufacture', 'Material Consumption for Manufacture')
+            AND IFNULL(sed.s_warehouse, '') != ''
+            AND IFNULL(sed.is_finished_item, 0) = 0
+        GROUP BY se.work_order, sed.item_code
+    """, {"work_orders": work_order_list}, as_dict=1)
+    return {(row.work_order, row.item_code): flt(row.qty) for row in rows}
+
+
 @frappe.whitelist()
 def calculate_summary(doc):
     """
@@ -275,7 +339,8 @@ def calculate_summary(doc):
     Formula: Process Loss Qty = (Sent Qty - Return Qty) - (Received Qty converted to raw material equivalent)
     Process Loss % = (Process Loss Qty / (Sent Qty - Return Qty)) * 100
     
-    Special handling for GKF work orders: Uses consumed_qty from required_items table
+    Special handling for GKF work orders: Uses consumed_qty from required_items table,
+    topped up by the Material Issues listed in Consumption Corrections
     """
     if isinstance(doc, str):
         doc = frappe.get_doc(json.loads(doc))
@@ -318,6 +383,11 @@ def calculate_summary(doc):
                     print(f"GKF Production Item: {gkf_production_item}")
                     print(f"GKF Stock UOM: {gkf_stock_uom}")
     
+    correction_qty = get_correction_qty(doc, work_order_list)
+    if correction_qty and not is_gkf_work_order:
+        frappe.throw(_("Consumption Corrections apply only to GKF work orders in Pcs. Other work orders use the finished quantity received."))
+    manufactured_qty = get_manufactured_qty(work_order_list) if correction_qty else {}
+
     # Get item mapping from Work Order's required_items table
     wo_item_mapping = get_work_order_item_mapping(work_order_list)
     finished_to_raw = get_finished_to_raw_mapping(work_order_list)
@@ -446,6 +516,13 @@ def calculate_summary(doc):
                     continue
                 
                 key = (work_order, raw_item_code)
+                sent_data = summary_data.get(key, {})
+                consumed_qty = corrected_consumption(
+                    consumed_qty=consumed_qty,
+                    manufactured_qty=manufactured_qty.get(key, 0),
+                    correction_qty=correction_qty.get(key, 0),
+                    net_sent_qty=flt(sent_data.get('sent_qty')) - flt(sent_data.get('return_qty')),
+                )
                 
                 if key in summary_data:
                     # Update wo_qty with required_qty

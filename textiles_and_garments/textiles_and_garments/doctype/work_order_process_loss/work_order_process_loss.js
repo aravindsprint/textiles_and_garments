@@ -2,8 +2,19 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on('Work Order Process Loss', {
+    setup: function(frm) {
+        frm.set_query('stock_entry', 'consumption_corrections', function() {
+            return { filters: { docstatus: 1, purpose: 'Material Issue' } };
+        });
+        frm.set_query('work_order', 'consumption_corrections', function() {
+            let work_orders = (frm.doc.work_orders || []).map(row => row.work_order).filter(Boolean);
+            return { filters: { name: ['in', work_orders] } };
+        });
+    },
+
     refresh: function(frm) {
-        // Add custom styling or buttons if needed
+        // On a submitted document these only change the figures on screen, not the saved ones
+        frm.toggle_display(['calculate_process_loss', 'calculate_summary'], frm.doc.docstatus === 0);
     },
     
     calculate_process_loss: function(frm) {
