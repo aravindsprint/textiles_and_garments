@@ -95,7 +95,11 @@ class RollPickAssignment(Document):
 			this_qty[row.item] = this_qty.get(row.item, 0) + flt(row.qty)
 
 		other_qty = get_work_order_assigned_qty(
-			self.work_order, exclude=self.name, production=bool(self.get("custom_job_card"))
+			self.work_order,
+			exclude=self.name,
+			production=bool(self.get("custom_job_card")),
+			target_warehouse=self.target_warehouse,
+			source_warehouses=[row.warehouse or self.source_warehouse for row in self.batch_items],
 		)
 
 		errors = []
@@ -515,7 +519,36 @@ def get_work_order_required_qty(work_order):
 	return required, uoms, order
 
 
-def get_work_order_assigned_qty(work_order, exclude=None, production=False):
+def is_chained_leg(this_sources, this_target, other_source, other_target):
+	"""True if two assignments are consecutive legs of one journey, i.e. the
+	SAME material moved on: NAP -> JV, then JV -> dye house. All arguments
+	are Buildings (this_sources is a set of them).
+
+	Two assignments ending in the same building are never chained - that is
+	a split, or a duplicate, of one leg. Nor are two that start at the same
+	place for different dye houses. A missing Building never matches, so the
+	qty keeps being counted."""
+	if not this_target or not other_target or this_target == other_target:
+		return False
+	return other_target in this_sources or other_source == this_target
+
+
+def _get_buildings(warehouses):
+	warehouses = {w for w in warehouses if w}
+	if not warehouses or not frappe.db.has_column("Warehouse", "building"):
+		return {}
+	return {
+		w.name: w.building
+		for w in frappe.get_all(
+			"Warehouse", filters={"name": ["in", list(warehouses)]}, fields=["name", "building"]
+		)
+		if w.building
+	}
+
+
+def get_work_order_assigned_qty(
+	work_order, exclude=None, production=False, target_warehouse=None, source_warehouses=None
+):
 	"""Batch Items qty per item already held by non-cancelled (draft or
 	submitted) 'To Work Order' assignments for this Work Order, excluding
 	`exclude`. Drafts count too, so two drafts can't both claim the full qty.
@@ -526,7 +559,11 @@ def get_work_order_assigned_qty(work_order, exclude=None, production=False):
 	assignment, custom_job_card set). Those legs move the SAME material, so
 	adding them together would count the Work Order's qty twice. Only
 	assignments of the same leg are summed: production=True counts production
-	assignments, production=False the rest."""
+	assignments, production=False the rest.
+
+	The first leg may itself be two hops (NAP -> JV, later JV -> dye house).
+	Given this assignment's target_warehouse and source_warehouses, hops that
+	feed it, or that it feeds, are left out too - see is_chained_leg."""
 	leg = ""
 	if frappe.db.has_column("Roll Pick Assignment", "custom_job_card"):
 		leg = (
@@ -536,7 +573,9 @@ def get_work_order_assigned_qty(work_order, exclude=None, production=False):
 		)
 	rows = frappe.db.sql(
 		f"""
-		select bi.item as item, sum(bi.qty) as qty
+		select bi.item as item, sum(bi.qty) as qty,
+			ifnull(nullif(bi.warehouse, ''), rpa.source_warehouse) as source_warehouse,
+			rpa.target_warehouse as target_warehouse
 		from `tabRoll Pick Batch Item` bi
 		inner join `tabRoll Pick Assignment` rpa on rpa.name = bi.parent
 		where bi.parenttype = 'Roll Pick Assignment'
@@ -545,16 +584,36 @@ def get_work_order_assigned_qty(work_order, exclude=None, production=False):
 			and rpa.docstatus < 2
 			and rpa.name != %(exclude)s
 			{leg}
-		group by bi.item
+		group by bi.item, ifnull(nullif(bi.warehouse, ''), rpa.source_warehouse), rpa.target_warehouse
 		""",
 		{"work_order": work_order, "exclude": exclude or ""},
 		as_dict=True,
 	)
-	return {r.item: flt(r.qty) for r in rows}
+
+	source_warehouses = source_warehouses or []
+	building = {}
+	if rows and target_warehouse:
+		building = _get_buildings(
+			[target_warehouse, *source_warehouses]
+			+ [w for r in rows for w in (r.source_warehouse, r.target_warehouse)]
+		)
+	this_target = building.get(target_warehouse)
+	this_sources = {building[w] for w in source_warehouses if w in building}
+
+	assigned = {}
+	for r in rows:
+		if is_chained_leg(
+			this_sources, this_target, building.get(r.source_warehouse), building.get(r.target_warehouse)
+		):
+			continue
+		assigned[r.item] = assigned.get(r.item, 0) + flt(r.qty)
+	return assigned
 
 
 @frappe.whitelist()
-def get_work_order_items(work_order, current=None, job_card=None):
+def get_work_order_items(
+	work_order, current=None, job_card=None, source_warehouse=None, target_warehouse=None
+):
 	"""Work Order Required Items with the qty still left to assign (required
 	minus what other 'To Work Order' assignments already hold), in WO row
 	order. Fully assigned items are skipped. Used by the form to pre-fill
@@ -564,7 +623,13 @@ def get_work_order_items(work_order, current=None, job_card=None):
 	frappe.has_permission("Work Order", "read", doc=work_order, throw=True)
 
 	required, uoms, order = get_work_order_required_qty(work_order)
-	assigned = get_work_order_assigned_qty(work_order, exclude=current, production=bool(job_card))
+	assigned = get_work_order_assigned_qty(
+		work_order,
+		exclude=current,
+		production=bool(job_card),
+		target_warehouse=target_warehouse,
+		source_warehouses=[source_warehouse],
+	)
 
 	out = []
 	for item_code in order:

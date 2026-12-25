@@ -171,6 +171,8 @@ function populate_batch_items_from_work_order(frm, opts = {}) {
 			work_order,
 			current: frm.is_new() ? null : frm.doc.name,
 			job_card: frm.doc.custom_job_card || null,
+			source_warehouse: frm.doc.source_warehouse || null,
+			target_warehouse: frm.doc.target_warehouse || null,
 		},
 		freeze: true,
 		freeze_message: __("Fetching Work Order items..."),
