@@ -1848,6 +1848,18 @@ WIP_WAREHOUSE_COST_CENTER_MAP = {
 }
 
 
+def get_wip_warehouse_cost_center(warehouse):
+    """Return the cost center for a WIP warehouse. A warehouse that is not in the
+    map (such as a dyeing machine) uses its nearest mapped parent warehouse."""
+    visited = set()
+    while warehouse and warehouse not in visited:
+        if warehouse in WIP_WAREHOUSE_COST_CENTER_MAP:
+            return WIP_WAREHOUSE_COST_CENTER_MAP[warehouse]
+        visited.add(warehouse)
+        warehouse = frappe.db.get_value("Warehouse", warehouse, "parent_warehouse")
+    return None
+
+
 def get_cost_center_wise_amounts(work_order_payment):
     """Return {cost_center: amount} for the Work Order Payment rows,
     using each Work Order's WIP warehouse to pick the cost center."""
@@ -1864,10 +1876,12 @@ def get_cost_center_wise_amounts(work_order_payment):
         )
     )
 
+    cost_center_map = {w: get_wip_warehouse_cost_center(w) for w in set(wip_map.values())}
+
     amounts, unmapped = {}, []
     for row in rows:
         wip_warehouse = wip_map.get(row.work_order)
-        cost_center = WIP_WAREHOUSE_COST_CENTER_MAP.get(wip_warehouse)
+        cost_center = cost_center_map.get(wip_warehouse)
         if not cost_center:
             unmapped.append(
                 "Row {0}: {1} (WIP Warehouse: {2})".format(
@@ -1881,7 +1895,7 @@ def get_cost_center_wise_amounts(work_order_payment):
         frappe.throw(
             "Cannot find a Cost Center for the WIP Warehouse of these Work Orders:<br>"
             + "<br>".join(unmapped)
-            + "<br><br>Allowed WIP Warehouses:<br>"
+            + "<br><br>Allowed WIP Warehouses (including warehouses under them):<br>"
             + "<br>".join("{0} &rarr; {1}".format(w, c) for w, c in WIP_WAREHOUSE_COST_CENTER_MAP.items()),
             title="Cost Center Not Found",
         )
