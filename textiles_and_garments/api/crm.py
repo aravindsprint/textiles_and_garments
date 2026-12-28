@@ -1,6 +1,9 @@
 import frappe
 from frappe.utils import flt
 
+from textiles_and_garments.utils import so_series_rule
+from textiles_and_garments.utils.deal_items import item_codes
+
 
 @frappe.whitelist()
 def get_quotation_for_deal(crm_deal: str):
@@ -223,6 +226,39 @@ def _get_so_naming_series_options():
     return [s.strip() for s in options.split("\n") if s.strip()]
 
 
+def _get_deal_series(products):
+    """The Sales Order series a deal with these products may use, see utils/so_series_rule.py."""
+    options = _get_so_naming_series_options()
+    codes = item_codes(products)
+    items = {}
+    if any(codes):
+        fields = ["name", "item_name", "stock_uom"]
+        if frappe.get_meta("Item").has_field("commercial_name"):
+            fields.append("commercial_name")
+        items = {
+            item.name: item
+            for item in frappe.get_all("Item", filters={"name": ["in", [code for code in codes if code]]}, fields=fields)
+        }
+
+    lines = []
+    for p, code in zip(products, codes):
+        item = items.get(code)
+        if item:
+            # Deal qty is in the item's stock UOM, as in create_sales_order_from_deal
+            lines.append((item.get("commercial_name") or item.item_name, item.stock_uom, flt(p.get("qty"))))
+
+    if so_series_rule.is_restricted(lines):
+        return {"restricted": True, "series": so_series_rule.bulk_options(options)}
+    return {"restricted": False, "series": options}
+
+
+@frappe.whitelist()
+def get_deal_sales_order_series(products=None):
+    """For the deal form, which sends its rows as they are on screen, saved or not."""
+    frappe.has_permission("CRM Deal", "read", throw=True)
+    return _get_deal_series(frappe.parse_json(products) or [])
+
+
 @frappe.whitelist()
 def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None):
     from crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings import _get_enabled_settings
@@ -235,6 +271,13 @@ def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None
         frappe.throw("Please select Sales Order Naming Series on the Deal.")
     if naming_series not in _get_so_naming_series_options():
         frappe.throw(f"Invalid Sales Order Naming Series: {naming_series}")
+    allowed = _get_deal_series(deal.products)
+    if allowed["restricted"] and naming_series not in allowed["series"]:
+        frappe.throw(
+            f"This Deal has a line of more than {so_series_rule.BULK_LIMIT_KG} Kg of one of "
+            f"{', '.join(so_series_rule.BULK_FABRICS)}. Please select one of these Sales Order "
+            f"Naming Series: {', '.join(allowed['series'] or so_series_rule.BULK_SERIES)}"
+        )
     if deal.get("custom_sales_order_naming_series") != naming_series:
         deal.db_set("custom_sales_order_naming_series", naming_series, update_modified=False)
 

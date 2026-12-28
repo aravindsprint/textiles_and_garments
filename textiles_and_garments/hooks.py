@@ -191,6 +191,9 @@ doc_events = {
     "FLEXTRA Customer Certificate": {
         "validate": "textiles_and_garments.flextra.certificate.validate",
     },
+    "CRM Deal": {
+        "validate": "textiles_and_garments.utils.deal_duplicate_items.validate"
+    },
     "Property Setter": {
         "on_update": "textiles_and_garments.api.crm.sync_so_series_to_deal"
     },
