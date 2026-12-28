@@ -14,9 +14,9 @@ _spec.loader.exec_module(rule)
 
 
 class TestSeriesRule(unittest.TestCase):
-	def test_limit_is_more_than_300(self):
-		self.assertFalse(rule.is_restricted([("Nova 200", "Kg", 300)]))
-		self.assertTrue(rule.is_restricted([("Nova 200", "Kg", 300.5)]))
+	def test_limit_is_300_or_more(self):
+		self.assertFalse(rule.is_restricted([("Nova 200", "Kg", 299.9)]))
+		self.assertTrue(rule.is_restricted([("Nova 200", "Kg", 300)]))
 		self.assertTrue(rule.is_restricted([("MARS 200 WOC\t\t", "Kgs", 301)]))
 
 	def test_every_fabric_counts_in_any_case(self):
@@ -27,8 +27,8 @@ class TestSeriesRule(unittest.TestCase):
 		self.assertFalse(rule.is_restricted([("T815", "Kg", 200), ("T775", "Kg", 150)]))
 		self.assertFalse(rule.is_restricted([("T815", "Kg", 200), ("T815", "Kg", 200)]))
 
-	def test_one_line_over_the_limit_is_enough(self):
-		self.assertTrue(rule.is_restricted([("MARS 200", "Kg", 50), ("T815", "Kg", 10), ("T775", "Kg", 301)]))
+	def test_one_line_at_the_limit_is_enough(self):
+		self.assertTrue(rule.is_restricted([("MARS 200", "Kg", 50), ("T815", "Kg", 10), ("T775", "Kg", 300)]))
 
 	def test_others_do_not_count(self):
 		self.assertFalse(rule.is_restricted([("MARS 200", "Kg", 900), ("T815", "Kg", 100)]))
