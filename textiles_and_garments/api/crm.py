@@ -260,23 +260,21 @@ def get_deal_sales_order_series(products=None):
 
 
 def _check_order_matches_deal(so, deal, codes, quotation_name=None):
-    """Refuse a Sales Order whose items, qty or rate differ from the Deal's saved products."""
+    """Refuse a Sales Order whose items or qty do not match the Deal's saved products, see utils/so_deal_match.py."""
     differences = so_deal_match.differences(
-        [(code, p.qty, p.rate) for p, code in zip(deal.products, codes)],
-        [
-            (i.item_code, flt(i.qty) * (flt(i.conversion_factor) or 1), flt(i.rate) / (flt(i.conversion_factor) or 1))
-            for i in so.items
-        ],
+        [(code, p.qty) for p, code in zip(deal.products, codes)],
+        [(i.item_code, flt(i.qty) * (flt(i.conversion_factor) or 1)) for i in so.items],
     )
     if not differences:
         return
     hint = (
-        f"The items come from Quotation {quotation_name}. Please correct the Quotation or the Deal so that both are the same."
+        f"The items come from Quotation {quotation_name}. Please correct the Quotation or the Deal so that they match."
         if quotation_name
         else "Please check the products of the Deal."
     )
     frappe.throw(
-        "Sales Order not created: the items, quantity and rate must be the same as in the Deal.<br><br>"
+        "Sales Order not created: each line must have the same item as the Deal, "
+        f"and a quantity within {so_deal_match.QTY_TOLERANCE_PERCENT}% of it.<br><br>"
         + "<br>".join(frappe.utils.escape_html(d) for d in differences)
         + f"<br><br>{hint}",
         title="Sales Order does not match the Deal",
@@ -298,7 +296,7 @@ def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None
     allowed = _get_deal_series(deal.products)
     if allowed["restricted"] and naming_series not in allowed["series"]:
         frappe.throw(
-            f"This Deal has a line of more than {so_series_rule.BULK_LIMIT_KG} Kg of one of "
+            f"This Deal has a line of {so_series_rule.BULK_LIMIT_KG} Kg or more of one of "
             f"{', '.join(so_series_rule.BULK_FABRICS)}. Please select one of these Sales Order "
             f"Naming Series: {', '.join(allowed['series'] or so_series_rule.BULK_SERIES)}"
         )
@@ -398,7 +396,7 @@ def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None
     so.naming_series = naming_series   # set after set_missing_values, right before naming
     so.flags.ignore_mandatory = False
     so.insert(ignore_permissions=True)
-    # Again: a pricing rule may have changed a rate on save. The throw rolls the insert back.
+    # Again: a pricing rule may have added a free item on save. The throw rolls the insert back.
     _check_order_matches_deal(so, deal, deal_codes, quotation_name)
 
     return f"/app/sales-order/{frappe.utils.cstr(so.name)}"

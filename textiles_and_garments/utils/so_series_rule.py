@@ -1,6 +1,6 @@
 """Which Sales Order naming series a CRM Deal may use (pure logic, no site needed).
 
-A deal with a line of more than BULK_LIMIT_KG of a bulk fabric may only be ordered in the
+A deal with a line of BULK_LIMIT_KG or more of a bulk fabric may only be ordered in the
 BULK_SERIES. Each line is checked on its own. Every other deal keeps the full list.
 """
 
@@ -31,12 +31,12 @@ def is_bulk_fabric(name):
 
 
 def is_restricted(lines):
-	"""True when any one line of (fabric, uom, qty) is a bulk fabric above the limit.
+	"""True when any one line of (fabric, uom, qty) is a bulk fabric at or above the limit.
 
 	Lines are never added together. Collars and cuffs in Nos don't count.
 	"""
 	return any(
-		(uom or "").strip().lower() in KG_UOMS and is_bulk_fabric(fabric) and float(qty or 0) > BULK_LIMIT_KG
+		(uom or "").strip().lower() in KG_UOMS and is_bulk_fabric(fabric) and float(qty or 0) >= BULK_LIMIT_KG
 		for fabric, uom, qty in lines
 	)
 
