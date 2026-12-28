@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import flt
 
-from textiles_and_garments.utils import so_series_rule
+from textiles_and_garments.utils import so_deal_match, so_series_rule
 from textiles_and_garments.utils.deal_items import item_codes
 
 
@@ -259,6 +259,30 @@ def get_deal_sales_order_series(products=None):
     return _get_deal_series(frappe.parse_json(products) or [])
 
 
+def _check_order_matches_deal(so, deal, codes, quotation_name=None):
+    """Refuse a Sales Order whose items, qty or rate differ from the Deal's saved products."""
+    differences = so_deal_match.differences(
+        [(code, p.qty, p.rate) for p, code in zip(deal.products, codes)],
+        [
+            (i.item_code, flt(i.qty) * (flt(i.conversion_factor) or 1), flt(i.rate) / (flt(i.conversion_factor) or 1))
+            for i in so.items
+        ],
+    )
+    if not differences:
+        return
+    hint = (
+        f"The items come from Quotation {quotation_name}. Please correct the Quotation or the Deal so that both are the same."
+        if quotation_name
+        else "Please check the products of the Deal."
+    )
+    frappe.throw(
+        "Sales Order not created: the items, quantity and rate must be the same as in the Deal.<br><br>"
+        + "<br>".join(frappe.utils.escape_html(d) for d in differences)
+        + f"<br><br>{hint}",
+        title="Sales Order does not match the Deal",
+    )
+
+
 @frappe.whitelist()
 def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None):
     from crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings import _get_enabled_settings
@@ -333,6 +357,7 @@ def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None
         order_by="creation desc"
     )
 
+    deal_codes = item_codes(deal.products)
     if quotation_name:
         quotation = frappe.get_doc("Quotation", quotation_name)
         so.selling_price_list = quotation.selling_price_list
@@ -349,11 +374,13 @@ def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None
                 "delivery_date": so.delivery_date,
             })
     else:
-        for product in deal.products:
-            item_doc = frappe.get_cached_doc("Item", product.custom_item_code)
+        for product, item_code in zip(deal.products, deal_codes):
+            if not item_code or not frappe.db.exists("Item", item_code):
+                frappe.throw(f"Row {product.idx} of the Deal's products has no valid Item Code. Please select the item.")
+            item_doc = frappe.get_cached_doc("Item", item_code)
             so.append("items", {
-                "item_code": product.custom_item_code,
-                "item_name": product.product_name or product.custom_item_code,
+                "item_code": item_code,
+                "item_name": product.product_name or item_code,
                 "qty": product.qty or 1,
                 "rate": product.rate or 0,
                 "uom": item_doc.stock_uom,
@@ -367,9 +394,12 @@ def create_sales_order_from_deal(crm_deal, organization=None, naming_series=None
         )
 
     so.set_missing_values()
+    _check_order_matches_deal(so, deal, deal_codes, quotation_name)
     so.naming_series = naming_series   # set after set_missing_values, right before naming
     so.flags.ignore_mandatory = False
     so.insert(ignore_permissions=True)
+    # Again: a pricing rule may have changed a rate on save. The throw rolls the insert back.
+    _check_order_matches_deal(so, deal, deal_codes, quotation_name)
 
     return f"/app/sales-order/{frappe.utils.cstr(so.name)}"
 
