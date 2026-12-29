@@ -48,10 +48,37 @@ from urllib.parse import unquote
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, nowdate, nowtime
+from frappe.utils import cint, flt, getdate, nowdate, nowtime
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
+
+def _transfer_series(warehouse_pairs, posting_date=None):
+	"""Material Transfer naming series by building (Warehouse.building): BM/ when every
+	source and target warehouse is in the same building, MT/ otherwise: building to building,
+	to or from an In Transit warehouse (Category "In Transit" / Type "Transit"), or a
+	warehouse with no building. Year part as the posting date when that series exists, else the
+	latest one in the Stock Entry series list."""
+	import re
+
+	whs = {w for pair in warehouse_pairs for w in pair if w}
+	wmeta = frappe.get_meta("Warehouse")
+	flds = ["name", "building"] + [f for f in ("warehouse_type", "warehouse_category") if wmeta.has_field(f)]
+	info = {w.name: w for w in frappe.get_all("Warehouse", filters={"name": ["in", list(whs)]}, fields=flds)} if whs else {}
+	buildings = {n: w.get("building") for n, w in info.items()}
+	# a move to or from an In Transit warehouse is building to building (MT/), even when the
+	# In Transit warehouse is set to the receiving building
+	transit = {n for n, w in info.items() if w.get("warehouse_category") == "In Transit" or w.get("warehouse_type") == "Transit"}
+	inside = bool(warehouse_pairs) and all(
+		s not in transit and t not in transit and s and t and buildings.get(s) and buildings.get(s) == buildings.get(t) for s, t in warehouse_pairs)
+	prefix = "BM" if inside else "MT"
+	options = [o.strip() for o in (frappe.get_meta("Stock Entry").get_options("naming_series") or "").split("\n")]
+	want = "{0}/{1}/".format(prefix, getdate(posting_date or nowdate()).strftime("%y"))
+	if want in options:
+		return want
+	same = sorted(o for o in options if re.fullmatch(re.escape(prefix) + r"/\d{2}/", o))
+	return same[-1] if same else "{0}/26/".format(prefix)
+
 
 def _resolve_stock_entry_name(scanned):
 	"""Turn whatever the 2D barcode / search field gave us into a Stock
@@ -386,8 +413,9 @@ def create_verified_transfer(stock_entry, rolls, posting_date=None, submit=1):
 	bins = {k[3] for k in grouped}
 
 	se = frappe.new_doc("Stock Entry")
-	if se_src.get("naming_series"):
-		se.naming_series = se_src.naming_series
+	# MT/ building to building, BM/ inside one building (Warehouse.building): a put-away
+	# from IN TRANSIT (Sathiya) into Sathiya's bins is BM/26/
+	se.naming_series = _transfer_series([(k[2], k[3]) for k in grouped], posting_date or nowdate())
 	se.stock_entry_type = "Material Transfer"
 	se.purpose = "Material Transfer"
 	se.company = se_src.company
