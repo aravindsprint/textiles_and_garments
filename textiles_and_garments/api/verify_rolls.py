@@ -399,6 +399,10 @@ def create_verified_transfer(stock_entry, rolls, posting_date=None, submit=1):
 	se.posting_time = nowtime()
 	if se_src.get("project"):
 		se.project = se_src.project
+	# Same Work Order as the transfer being put away (both Save as Draft and Create & Submit;
+	# it was left empty and people had to type it in before submitting)
+	if se_src.get("work_order"):
+		se.work_order = se_src.work_order
 	if len(sources) == 1:
 		se.from_warehouse = next(iter(sources))
 		se.source_warehouse_address = _get_warehouse_address(se.from_warehouse)
