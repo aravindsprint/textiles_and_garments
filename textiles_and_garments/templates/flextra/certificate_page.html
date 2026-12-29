@@ -1,118 +1,147 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>FLEXTRA Certificate{% if certificate_number %} {{ certificate_number|e }}{% endif %} – {{ status_label|e }}</title>
+<meta name="color-scheme" content="light">
+<title>FLEXTRA · Certificate of Authenticity {{ certificate_year | e }}</title>
+<!-- FLEXTRA annual certificate page. Design and wording approved by FLEXTRA (Siva, Dec 2026): do not change
+     without approval. Rendered by textiles_and_garments.flextra.page from the server-side token lookup only.
+     Fonts and artwork are served from /c/_a/ (public/flextra). Spectral: SIL OFL 1.1, see spectral-OFL.txt. -->
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    background: #eef3f2; color: #1f2d2b;
-    min-height: 100vh; padding: 16px;
-    display: flex; justify-content: center; align-items: flex-start;
-  }
-  .wrap { width: 100%; max-width: 560px; }
-  .status {
-    border-radius: 10px; padding: 14px 18px; margin-bottom: 14px;
-    display: flex; gap: 12px; align-items: center; color: #fff;
-  }
-  .status .icon {
-    flex: none; width: 34px; height: 34px; border-radius: 50%;
-    background: rgba(255,255,255,0.25); display: flex; align-items: center; justify-content: center;
-    font-size: 20px; font-weight: 800;
-  }
-  .status .label { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
-  .status .msg { font-size: 13px; opacity: 0.95; margin-top: 2px; }
-  .status-valid { background: #1e8e3e; }
-  .status-expired { background: #8a6d00; }
-  .status-not_yet_valid { background: #2c6fbb; }
-  .status-revoked, .status-not_found { background: #c5221f; }
-
-  .certificate {
-    background: #00A98F; border-radius: 10px; color: #fff; text-align: center;
-    padding: 28px 22px 24px; position: relative; overflow: hidden;
-  }
-  .certificate.inactive { filter: grayscale(0.85); opacity: 0.8; }
-  .corner { position: absolute; width: 28px; height: 28px; border: 3px solid rgba(255,255,255,0.5); }
-  .tl { top: 10px; left: 10px; border-right: none; border-bottom: none; }
-  .tr { top: 10px; right: 10px; border-left: none; border-bottom: none; }
-  .bl { bottom: 10px; left: 10px; border-right: none; border-top: none; }
-  .br { bottom: 10px; right: 10px; border-left: none; border-top: none; }
-  .seal { display: block; width: 150px; max-width: 50%; margin: 0 auto 14px; }
-  .tagline {
-    font-size: 11px; font-weight: 700; text-transform: uppercase;
-    border-top: 1px solid rgba(255,255,255,0.4); border-bottom: 1px solid rgba(255,255,255,0.4);
-    padding: 8px 0; margin: 0 auto 18px; width: 90%;
-  }
-  .body-text { font-size: 15px; line-height: 1.7; margin-bottom: 18px; }
-  .brand-name { font-weight: 700; text-transform: uppercase; border-bottom: 2px solid #fff; }
-  .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
-  .validity-year { font-size: 52px; font-weight: 800; line-height: 1; margin: 4px 0 10px; }
-  .cert-number { font-size: 13px; font-style: italic; opacity: 0.9; }
-
-  .details {
-    background: #fff; border-radius: 10px; margin-top: 14px; padding: 6px 18px;
-    font-size: 14px;
-  }
-  .row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e7eceb; }
-  .row:last-child { border-bottom: none; }
-  .row span:first-child { color: #5f6f6c; }
-  .row span:last-child { font-weight: 600; text-align: right; }
-  .foot { text-align: center; font-size: 12px; color: #5f6f6c; margin: 14px 0 6px; line-height: 1.5; }
+@font-face{font-family:FuturaBook;src:url('{{ asset_base }}/futura-book.woff?v={{ asset_version }}') format('woff');font-weight:400;font-display:swap}
+@font-face{font-family:FuturaMedium;src:url('{{ asset_base }}/futura-medium.woff?v={{ asset_version }}') format('woff');font-weight:500;font-display:swap}
+@font-face{font-family:FuturaBold;src:url('{{ asset_base }}/futura-bold.woff?v={{ asset_version }}') format('woff');font-weight:700;font-display:swap}
+@font-face{font-family:FuturaExtra;src:url('{{ asset_base }}/futura-extra.woff?v={{ asset_version }}') format('woff');font-weight:800;font-display:swap}
+@font-face{font-family:Spectral;src:url('{{ asset_base }}/spectral-regular.woff2?v={{ asset_version }}') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Spectral;src:url('{{ asset_base }}/spectral-medium.woff2?v={{ asset_version }}') format('woff2');font-weight:500;font-display:swap}
+:root{
+ color-scheme:light;
+ --mint:#b2d9c4;--teal:#4fbab3;--peach:#f4a36b;--yellow:#fccb66;
+ --ink:#1a1a18;--muted:#535953;--paper:#fffffc;--gold:#ca9d00;--navy:#120b36;
+ --ui:FuturaBook,'Century Gothic',Arial,sans-serif;--medium:FuturaMedium,'Century Gothic',Arial,sans-serif;--strong:FuturaBold,'Century Gothic',Arial,sans-serif;--extra:FuturaExtra,'Century Gothic',Arial,sans-serif;
+ --certificate:Spectral,Georgia,serif;
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f4f5f1;font-family:var(--ui);font-size:16px;line-height:1.5}
+main{max-width:940px;margin:0 auto;padding:28px 26px 60px}
+.verify{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--paper);padding:16px 20px;border:1px solid #d9e3db;margin-bottom:18px;border-left:5px solid var(--teal);border-radius:2px}
+.verify-label{display:flex;align-items:center;gap:12px;min-width:0}
+.status-mark{width:39px;height:39px;display:grid;place-items:center;flex:none;border:1px solid currentColor;border-radius:50%;font-family:var(--strong);font-size:22px}
+.verify h2{font:700 18px/1.2 var(--strong);margin:0 0 2px}
+.verify p{font-size:14px;margin:0;color:var(--muted)}
+.verify-date{text-align:right;font-size:13px;color:var(--muted);white-space:nowrap}
+.verify.valid{border-left-color:#4fbab3;color:#225d50} 
+.verify.preview{border-left-color:#fccb66;color:#614b0e}
+.verify.expired,.verify.revoked,.verify.unavailable{border-left-color:#ad3732;color:#8a2d28}
+.verify.not_yet_valid{border-left-color:#f4a36b;color:#77501e}
+.certificate-shell{background:var(--paper);container-type:inline-size;border:1px solid #e3e1d8;box-shadow:0 8px 25px #2533280d;padding:2.72%;position:relative}
+.certificate{position:relative;isolation:isolate;border:max(2px,.39cqw) solid var(--gold);outline:1px solid var(--gold);outline-offset:-7px;text-align:center;display:flex;flex-direction:column;align-items:center;padding:6% 6.5% 5.7%;min-height:133.5cqw;overflow:hidden;font-family:var(--certificate);color:var(--ink)}
+.cert-logo{width:50%;height:auto;display:block}
+.cert-heading{margin:4.3% 0 0;width:83%;display:block;line-height:0}
+.cert-heading img{width:100%;height:auto;display:block}
+.cert-seal{display:block;width:34%;height:auto;margin-top:7.4%}
+.cert-motto{font-size:4.12cqw;font-weight:500;line-height:1.26;margin:5.1% 0 3.8%;letter-spacing:.025em}
+.cert-copy{font-size:2.83cqw;line-height:1.6;margin:0;max-width:100%;font-weight:400}
+.cert-brand{font-size:3.82cqw;line-height:1.3;font-weight:500;letter-spacing:.065em;text-transform:uppercase;overflow-wrap:anywhere;max-width:100%;margin:3.0% 0 3.3%}
+.cert-details{margin:9.7% 0 9%;font-size:2.12cqw;line-height:1.55;font-weight:500;letter-spacing:.025em}
+.cert-details span{display:block}
+.cert-details .number{margin-top:2.1%;color:var(--navy);overflow-wrap:anywhere}
+.colorbar{display:flex;height:8px;width:100%;overflow:hidden}
+.colorbar i{flex:1} 
+.colorbar i:nth-child(1){background:var(--mint)}.colorbar i:nth-child(2){background:var(--teal)}.colorbar i:nth-child(3){background:var(--peach)}.colorbar i:nth-child(4){background:var(--yellow)}
+.cert-bar{width:51%;height:.83cqw;min-height:4px;margin-top:auto; padding:0}
+.watermark{font-family:var(--strong);position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-24deg);font-size:clamp(24px,7cqw,64px);letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#a12424b5;border:2px solid #a12424b5;padding:10px 20px;pointer-events:none;white-space:nowrap}
+.properties{margin-top:36px;background:var(--paper);padding:0 34px 34px;border:1px solid #e1e4db;border-radius:2px}
+.properties>.colorbar{width:calc(100% + 68px);margin-left:-34px;height:6px}
+.section-intro{padding:36px 0 24px;border-bottom:1px solid #dfe4dd}
+.section-intro h2{font:800 clamp(27px,5vw,46px)/1.09 var(--extra);letter-spacing:-.025em;text-transform:uppercase;margin:0 0 14px;max-width:620px}
+.section-intro p{font-size:17px;margin:0;max-width:700px;color:var(--muted);line-height:1.6}
+.group-title{font:700 23px/1.25 var(--strong);margin:29px 0 14px}
+.feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.feature{border:1px solid #dde3da;background:#fff;display:flex;flex-direction:column;min-width:0;padding:20px 20px 21px;border-top:5px solid var(--accent);break-inside:avoid}
+.feature.mint{--accent:var(--mint)}.feature.teal{--accent:var(--teal)}.feature.peach{--accent:var(--peach)}.feature.yellow{--accent:var(--yellow)}
+.feature h4{font:700 22px/1.2 var(--strong);margin:0 0 6px}
+.feature .benefit{font:500 15px/1.35 var(--medium);color:#3a4e49;margin:0 0 10px}
+.feature p{font-size:16px;line-height:1.6;margin:0;color:#424742}
+.feature:last-child:nth-child(odd){grid-column:1/-1}
+.feature-note{border-left:5px solid var(--yellow);background:#fff8e7;padding:15px 18px;margin:24px 0 0;font-size:15px;line-height:1.6;color:#4d483c}
+.feature-note strong{font-family:var(--strong)}
+.footer{display:flex;align-items:center;justify-content:space-between;gap:22px;margin-top:26px;padding:19px 0 0;border-top:1px solid #ced8d0;font-size:14px;color:var(--muted)}
+.footer a{text-decoration:underline;text-underline-offset:3px;color:var(--ink);font-family:var(--medium)}
+.footer p{margin:0}
+.footer img{width:148px;max-width:44%;height:auto;display:block}
+@media (max-width:600px){
+ main{padding:12px 12px 36px}
+ .verify{gap:8px;padding:12px;align-items:flex-start;flex-direction:column;margin-bottom:12px}
+ .verify-date{text-align:left;padding-left:51px;white-space:normal}
+ .certificate-shell{padding:2.7%}
+ .certificate{padding:8% 7% 7.5%;min-height:auto;outline-offset:-5px}
+ .cert-logo{width:59%}
+ .cert-heading{width:96%;margin-top:6%}
+ .cert-seal{width:40%;margin-top:8%}
+ .cert-motto{font-size:clamp(17px,4.7cqw,27px);margin:6.5% 0 4.8%;letter-spacing:0}
+ .cert-copy{font-size:clamp(14px,3.6cqw,18px);line-height:1.52}
+ .cert-brand{font-size:clamp(19px,4.8cqw,27px);letter-spacing:.045em;margin:5.2% 0}
+ .cert-details{font-size:clamp(12px,3.15cqw,16px);margin-top:9.5%;margin-bottom:0;line-height:1.6}
+ .cert-bar{margin-top:11%;width:59%}
+ .properties{margin-top:23px;padding:0 18px 24px}
+ .properties>.colorbar{width:calc(100% + 36px);margin-left:-18px}
+ .section-intro{padding:26px 0 18px}
+ .section-intro p{font-size:16px}
+ .group-title{font-size:21px;margin-top:25px}
+ .feature-grid{grid-template-columns:1fr;gap:12px}
+ .feature{padding:16px 16px 18px}
+ .footer{align-items:flex-start;flex-direction:column;gap:12px}
+}
+@media print{
+ @page{size:A4;margin:8mm}
+ body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ main{padding:0;max-width:none}
+ .verify{box-shadow:none;margin-bottom:10px;padding:6px 12px}
+ .certificate-shell{box-shadow:none;break-inside:avoid;padding:2.72%;border:0;max-width:178mm;margin:0 auto}
+ .properties{page-break-before:always;margin:0;padding:0 18px 22px}
+ .properties>.colorbar{width:calc(100% + 36px);margin-left:-18px}
+ .feature{break-inside:avoid}
+ .footer{break-inside:avoid}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  {% set icons = {"valid": "&#10003;", "expired": "!", "not_yet_valid": "&#8987;", "revoked": "&#10005;", "not_found": "?"} %}
-  <div class="status status-{{ state }}">
-    <div class="icon">{{ icons[state] }}</div>
-    <div>
-      <div class="label">{{ status_label|e }}</div>
-      <div class="msg">{{ status_message|e }}</div>
-    </div>
-  </div>
-
-  {% if state != "not_found" %}
-  <div class="certificate{% if state != 'valid' %} inactive{% endif %}">
-    <div class="corner tl"></div><div class="corner tr"></div>
-    <div class="corner bl"></div><div class="corner br"></div>
-
-    <img class="seal" src="{{ seal_url|e }}" alt="FLEXTRA Certificate of Authenticity">
-    <div class="tagline">Trusted Fabrics for Institutional Excellence</div>
-
-    <div class="body-text">
-      This is to certify that garments manufactured under the
-      brand <span class="brand-name">{{ brand_name|e }}</span> use authentic FLEXTRA fabric.
-      The fabric is produced, tested and supplied by FLEXTRA and
-      meets our established quality standards.
-    </div>
-
-    <div class="section-title">Authenticity &amp; Traceability</div>
-    <div class="body-text">
-      All FLEXTRA fabrics supplied to <strong>{{ brand_name|e }}</strong>
-      are genuine and fully traceable.
-    </div>
-
-    <div class="section-title">This Certificate is Valid for the Year</div>
-    <div class="validity-year">{{ year|e }}</div>
-    <div class="cert-number">Certificate No. {{ certificate_number|e }}</div>
-  </div>
-
-  <div class="details">
-    <div class="row"><span>Certificate No.</span><span>{{ certificate_number|e }}</span></div>
-    <div class="row"><span>Brand</span><span>{{ brand_name|e }}</span></div>
-    <div class="row"><span>Valid from</span><span>{{ valid_from_display|e }}</span></div>
-    <div class="row"><span>Valid until</span><span>{{ valid_until_display|e }}</span></div>
-    <div class="row"><span>Issued on</span><span>{{ issued_on_display|e }}</span></div>
-  </div>
-  {% endif %}
-
-  <div class="foot">
-    Status checked live on {{ checked_on_display|e }}.<br>
-    Scan the QR code on a FLEXTRA hang tag to see its current certificate.
-  </div>
-</div>
-</body>
-</html>
+<main>
+{% set s = certificate_status if certificate_status in ['valid','not_yet_valid','expired','revoked'] else 'unavailable' %}
+        {% set labels = {'valid':'Valid certificate','not_yet_valid':'Not yet valid','expired':'Certificate expired','revoked':'Certificate revoked','unavailable':'Certificate unavailable'} %}
+        {% set messages = {'valid':'This annual certificate is currently active.','not_yet_valid':'The validity period has not started.','expired':'The annual validity period has ended.','revoked':'This certificate has been revoked and is no longer valid.','unavailable':'This certificate cannot currently be verified.'} %}
+        <section class="verify {{ s | e }}" aria-label="Certificate status" role="status"><div class="verify-label"><span class="status-mark" aria-hidden="true">{% if s == 'valid' %}✓{% elif s == 'not_yet_valid' %}i{% else %}!{% endif %}</span><div><h2>{{ labels[s] | e }}</h2><p>{{ messages[s] | e }}</p></div></div><div class="verify-date">Certificate period<br>{{ valid_from_display | e }} – {{ valid_to_display | e }}</div></section>
+<section class="certificate-shell" aria-label="FLEXTRA Certificate of Authenticity">
+<article class="certificate">
+<img class="cert-logo" src="{{ asset_base }}/logo.png?v={{ asset_version }}" alt="FLEXTRA — Future-Forward Fabrics">
+<h1 class="cert-heading"><img src="{{ asset_base }}/heading.png?v={{ asset_version }}" alt="Certificate of Authenticity"></h1>
+<img class="cert-seal" src="{{ asset_base }}/seal.png?v={{ asset_version }}" alt="Multicoloured FLEXTRA authenticity emblem">
+<p class="cert-motto">Genuine Fabrics. Trusted Quality.</p>
+<p class="cert-copy">This is to certify that the garments produced under the brand</p>
+<p class="cert-brand">{{ brand_name | e }}</p>
+<p class="cert-copy">are made using genuine FLEXTRA fabrics, manufactured and quality-tested to our established standards.</p>
+<p class="cert-details"><span>FOR THE YEAR : {{ certificate_year | e }}</span><span class="number">CERTIFICATE NO : {{ certificate_number | e }}</span></p>
+<div class="colorbar cert-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+{% if s != 'valid' %}<div class='watermark' aria-hidden='true'>{{ {'not_yet_valid':'NOT YET VALID','expired':'EXPIRED','revoked':'REVOKED','unavailable':'UNAVAILABLE'}[s] | e }}</div>{% endif %}
+</article></section>
+<section class="properties" aria-labelledby="properties-title">
+<div class="colorbar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<header class="section-intro"><h2 id="properties-title">Fabric performance,<br>explained.</h2><p>FLEXTRA fabrics are developed for everyday comfort, movement and practical performance. Explore the properties available across our fabric range and how they can enhance garments for school, work, sport and everyday wear.</p></header>
+<h3 class="group-title">Comfort & movement</h3>
+<div class="feature-grid"><article class="feature mint"><h4>Super Wick</h4><p class="benefit">Moisture management &amp; quick drying</p><p>Wicking fabrics are designed to move perspiration away from the skin towards the outer surface, where it can spread and evaporate. This helps reduce the damp, clingy feeling during active school days, work and sport. Quick-drying performance depends on the fabric construction and conditions.</p></article>
+<article class="feature teal"><h4>Breathability</h4><p class="benefit">Airflow &amp; day-long comfort</p><p>Breathable knit constructions allow air to circulate and help heat and moisture escape. This can make uniforms feel more comfortable in warm environments, during movement and over extended periods of wear.</p></article>
+<article class="feature peach"><h4>Lightweight comfort</h4><p class="benefit">Less bulk, easy wear</p><p>Carefully selected yarns and fabric constructions can provide a lighter, softer wearing experience without unnecessary bulk. The result is a fabric designed for ease of movement and comfort in daily use.</p></article>
+<article class="feature yellow"><h4>Stretch &amp; recovery</h4><p class="benefit">Freedom to move</p><p>Selected knitted fabrics stretch with the body as it bends, reaches or moves. Fabrics with the appropriate stretch and recovery can help garments return towards their original shape after use. Four-way stretch is available in specified qualities.</p></article></div>
+<h3 class="group-title">Protection & easy care</h3>
+<div class="feature-grid"><article class="feature teal"><h4>Super Shield</h4><p class="benefit">Anti-microbial fabric technology</p><p>Selected fabrics with antimicrobial functionality are designed to inhibit the growth of specified microorganisms on the textile under tested conditions. This can help manage fabric-related odour; it does not disinfect the wearer or replace regular washing.</p></article>
+<article class="feature peach"><h4>ColorLock</h4><p class="benefit">Colour retention</p><p>Selected colour-retention qualities are developed to help maintain the appearance and consistency of colour through normal use and recommended laundering. Actual performance depends on shade, fabric, test conditions and care; follow the garment care instructions.</p></article>
+<article class="feature yellow"><h4>UV protection</h4><p class="benefit">Protection from ultraviolet radiation</p><p>Selected fabric constructions can reduce the amount of ultraviolet radiation passing through the fabric. UPF ratings, including UPF 50+, apply only to qualities tested and identified with that rating; coverage and garment condition also matter.</p></article>
+<article class="feature mint"><h4>Pilling resistance</h4><p class="benefit">A neater fabric surface</p><p>Pilling occurs when loose surface fibres form small balls during rubbing and wear. Selected constructions and finishes are designed to resist visible pilling, helping garments maintain a neater appearance over repeated use.</p></article>
+<article class="feature teal"><h4>Soil release</h4><p class="benefit">Easier care</p><p>Selected soil-release finishes are designed to help certain everyday soils release during washing, making routine garment cleaning easier. This is not a stain-proof or water-repellent claim; effectiveness varies with the stain and washing conditions.</p></article></div>
+<p class="feature-note"><strong>Know your fabric.</strong> These properties describe technologies and qualities available across the FLEXTRA range. Not every fabric or garment has every feature. Check the individual garment's tag, fabric specification and care label for the properties applicable to it. This annual certificate verifies the brand's participation; it is not a product-specific test report or performance guarantee.</p>
+<footer class="footer"><img src="{{ asset_base }}/logo.png?v={{ asset_version }}" alt="FLEXTRA — Future-Forward Fabrics"><p>Discover more at <a href="https://goflextra.com" rel="noopener">goflextra.com</a></p></footer>
+</section>
+</main>
+</body></html>

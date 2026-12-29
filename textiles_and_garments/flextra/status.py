@@ -13,6 +13,9 @@ EXPIRED = "expired"
 REVOKED = "revoked"
 NOT_YET_VALID = "not_yet_valid"
 NOT_FOUND = "not_found"
+UNAVAILABLE = "unavailable"
+
+ASSET_PREFIX = "_a"  # artwork and fonts for the page live at /c/_a/<file>
 
 
 def new_token() -> str:
@@ -41,16 +44,25 @@ def _as_date(value):
 	return date.fromisoformat(str(value)[:10])
 
 
-def certificate_state(certificate_status, valid_from, valid_until, today) -> str:
-	"""Live status shown on the public page.
+def asset_from_path(path: str, allowed) -> "str | None":
+	"""'c/_a/<file>' -> file name if it is one of the allowed page assets."""
+	parts = (path or "").strip("/").split("/")
+	if len(parts) == 3 and parts[0] == PAGE_PREFIX and parts[1] == ASSET_PREFIX and parts[2] in allowed:
+		return parts[2]
+	return None
 
-	Draft (never activated) certificates are reported as not found, so an
-	unissued certificate cannot be confirmed by anyone holding its link.
+
+def certificate_state(certificate_status, valid_from, valid_until, today) -> str:
+	"""Live status shown on the public page, worked out on every request.
+
+	A certificate that exists but was never activated (Draft) is shown as
+	"unavailable": the page says it cannot be verified, never that it is valid.
+	Unknown tokens are handled by the caller as not found (HTTP 404).
 	"""
 	if certificate_status == "Revoked":
 		return REVOKED
 	if certificate_status != "Active":
-		return NOT_FOUND
+		return UNAVAILABLE
 	today = _as_date(today)
 	valid_from, valid_until = _as_date(valid_from), _as_date(valid_until)
 	if valid_from and today < valid_from:

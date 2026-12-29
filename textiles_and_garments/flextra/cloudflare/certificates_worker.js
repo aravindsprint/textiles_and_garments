@@ -6,6 +6,8 @@
  * So the domain must keep serving R2. This Worker only takes /c/<token>
  * (the new annual certificate page) and fetches it from the ERP.
  *
+ * /c/_a/<file> are the page's artwork and fonts (fixed list), cached at the edge.
+ *
  * Setup (Cloudflare dashboard → Workers & Pages → Create Worker, paste this):
  *   Settings → Variables: ERP_ORIGIN = https://erp.pranera.in
  *   Settings → Triggers → Routes: certificates.goflextra.com/c/*   (zone goflextra.com)
@@ -18,6 +20,8 @@
  * serves the old PDFs from R2 itself.
  */
 const TOKEN_PATH = /^\/c\/[A-Za-z0-9_-]{16,64}\/?$/;
+// Artwork and fonts of the certificate page (fixed list, cached for a year).
+const ASSET_PATH = /^\/c\/_a\/(futura-(book|medium|bold|extra)\.woff|spectral-(regular|medium)\.woff2|(logo|heading|seal)\.png)$/;
 
 export default {
 	async fetch(request, env) {
@@ -27,10 +31,25 @@ export default {
 		}
 
 		if (url.pathname.startsWith("/c/")) {
+			const origin = (env.ERP_ORIGIN || "https://erp.pranera.in").replace(/\/$/, "");
+			if (ASSET_PATH.test(url.pathname)) {
+				const asset = await fetch(origin + url.pathname, {
+					method: request.method,
+					cf: { cacheEverything: true, cacheTtl: 31536000 },
+				});
+				if (asset.status !== 200) return new Response("Not found", { status: 404 });
+				return new Response(asset.body, {
+					status: 200,
+					headers: {
+						"Content-Type": asset.headers.get("Content-Type") || "application/octet-stream",
+						"Cache-Control": "public, max-age=31536000, immutable",
+						"X-Content-Type-Options": "nosniff",
+					},
+				});
+			}
 			if (!TOKEN_PATH.test(url.pathname)) {
 				return new Response("Not found", { status: 404 });
 			}
-			const origin = (env.ERP_ORIGIN || "https://erp.pranera.in").replace(/\/$/, "");
 			const upstream = await fetch(origin + url.pathname.replace(/\/$/, ""), {
 				method: request.method,
 				headers: { Accept: "text/html", "User-Agent": request.headers.get("User-Agent") || "flextra-cert-worker" },
@@ -44,8 +63,10 @@ export default {
 				"X-Content-Type-Options": "nosniff",
 			});
 			// Never pass ERP cookies, redirects to /login, etc. to the public domain.
-			const status = upstream.status === 200 || upstream.status === 404 ? upstream.status : 502;
-			const body = status === 502 ? "Certificate service is temporarily unavailable." : upstream.body;
+			// 200 = certificate, 404 = unknown link, 503 = ERP could not verify (both have a FLEXTRA page).
+			const known = [200, 404, 503].includes(upstream.status);
+			const status = known ? upstream.status : 502;
+			const body = known ? upstream.body : "Certificate service is temporarily unavailable.";
 			return new Response(body, { status, headers });
 		}
 

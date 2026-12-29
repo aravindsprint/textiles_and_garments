@@ -33,9 +33,9 @@ class TestCertificateState(unittest.TestCase):
 		for d in ("2026-12-01", "2027-06-01", "2028-06-01"):
 			self.assertEqual(self.state("Revoked", d), status.REVOKED)
 
-	def test_draft_is_not_disclosed(self):
-		self.assertEqual(self.state("Draft", "2027-06-01"), status.NOT_FOUND)
-		self.assertEqual(self.state(None, "2027-06-01"), status.NOT_FOUND)
+	def test_draft_is_unavailable_never_valid(self):
+		self.assertEqual(self.state("Draft", "2027-06-01"), status.UNAVAILABLE)
+		self.assertEqual(self.state(None, "2027-06-01"), status.UNAVAILABLE)
 
 
 class TestTokenAndUrl(unittest.TestCase):
@@ -57,6 +57,15 @@ class TestTokenAndUrl(unittest.TestCase):
 		for p in ("", "c", "c/", "c/short", "app/c/AAAAAAAAAAAAAAAA", "c/AAAAAAAAAAAAAAAA/x",
 				  "c/AAAAAAAAAAAAAAA.pdf", "HTR0001.pdf", "c/<script>aaaaaaaaaaaa"):
 			self.assertIsNone(status.token_from_path(p), p)
+
+	def test_asset_paths(self):
+		allowed = {"logo.png", "seal.png"}
+		self.assertEqual(status.asset_from_path("c/_a/logo.png", allowed), "logo.png")
+		self.assertEqual(status.asset_from_path("/c/_a/seal.png/", allowed), "seal.png")
+		for p in ("c/_a/../hooks.py", "c/_a/other.png", "c/_a", "c/_a/logo.png/x", "assets/logo.png"):
+			self.assertIsNone(status.asset_from_path(p, allowed), p)
+		# An asset path is never mistaken for a certificate token.
+		self.assertIsNone(status.token_from_path("c/_a/logo.png"))
 
 	def test_year_end(self):
 		self.assertEqual(status.year_end(2027), "2027-12-31")
